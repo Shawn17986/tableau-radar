@@ -144,7 +144,7 @@
 <body>
   <div id="status-bar">
     <div id="status-text">狀態：正在連線 Tableau...</div>
-    <div class="global-legend" title="雷達圖中間圈虛線代表各項指標之 100% 標準門檻（最外圈為 200% 上限）">
+    <div class="global-legend" title="雷達圖中間圈虛線代表各項指標之 100% 標準門檻（最外圈為 200% 上限，空心雙環頂點代表超過 200%）">
       <span class="thr-line-icon"></span>
       <span>標準門檻 (100% 中位數)</span>
     </div>
@@ -432,6 +432,7 @@
       var seriesData = [];
       var deviceLegendNames = [];
       var rawDisplayMap = {};
+      var isSingleDevice = Object.keys(devices).length === 1;
 
       var thrValues = [];
       var thrTexts = [];
@@ -442,7 +443,7 @@
       }
       rawDisplayMap['標準門檻 (中位數 100%)'] = thrTexts;
 
-      // 1. 觀察設備線條（含微透明面積填色與 Hover 聚焦效果）
+      // 1. 觀察設備線條（含微透明面積填色、Hover 聚焦、破表空心環與單台頂點數值）
       var devIdx = 0;
       for (var dev in devices) {
         var scores = [];
@@ -462,7 +463,8 @@
           rawDisplayMap[dev].push({
             act: actMetric.text,
             thr: thrMetric.text,
-            ratio: (rawRatio * 100).toFixed(0) + '%'
+            ratio: (rawRatio * 100).toFixed(0) + '%',
+            rawRatio: rawRatio
           });
 
           scores.push(calcPiecewiseScore(rawRatio));
@@ -476,6 +478,62 @@
           itemStyle: { color: currentColor },
           lineStyle: { color: currentColor, width: 2 },
           areaStyle: { color: currentColor, opacity: 0.08 },
+          label: {
+            show: true,
+            position: 'inside',
+            formatter: (function(devName, showVal) {
+              return function(params) {
+                var dimIdx = (typeof params.dimensionIndex === 'number') ? params.dimensionIndex : -1;
+                var list = rawDisplayMap[devName] || [];
+                var item = (dimIdx >= 0) ? list[dimIdx] : null;
+                if (!item) return '';
+
+                var isCapped = item.rawRatio > 2.0;
+                var hasText = showVal && item.act && item.act !== '-';
+
+                if (hasText && isCapped) {
+                  return '{spacer|}\n{cap|}\n{val|' + item.act + '}';
+                } else if (hasText) {
+                  return '{spacer|}\n{dot|}\n{val|' + item.act + '}';
+                } else if (isCapped) {
+                  return '{cap|}';
+                }
+                return '';
+              };
+            })(dev, isSingleDevice),
+            rich: {
+              spacer: {
+                height: 15,
+                lineHeight: 15
+              },
+              dot: {
+                width: 10,
+                height: 10,
+                lineHeight: 10
+              },
+              cap: {
+                width: 10,
+                height: 10,
+                lineHeight: 10,
+                borderRadius: 6,
+                borderColor: currentColor,
+                borderWidth: 2,
+                backgroundColor: '#ffffff'
+              },
+              val: {
+                height: 15,
+                lineHeight: 15,
+                fontSize: 9.5,
+                fontWeight: 'bold',
+                color: '#1e293b',
+                backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                borderColor: '#cbd5e1',
+                borderWidth: 0.5,
+                borderRadius: 3,
+                padding: [0, 4]
+              }
+            }
+          },
           emphasis: {
             focus: 'series',
             lineStyle: { width: 3.5 },
@@ -484,7 +542,8 @@
           blur: {
             lineStyle: { opacity: 0.15 },
             areaStyle: { opacity: 0.02 },
-            itemStyle: { opacity: 0.15 }
+            itemStyle: { opacity: 0.15 },
+            label: { opacity: 0.15 }
           }
         });
         devIdx++;
@@ -504,7 +563,7 @@
         }
       });
 
-      // 3. 僅在正上方第一根軸線顯示百分比刻度（50% / 100% / 150% / 200%）
+      // 3. 僅在正上方第一根軸線顯示百分比刻度（50% / 100% / 150% / 200%），加上白邊防止線條遮擋
       var indicatorConfigs = [];
       for (var m = 0; m < cfg.indicators.length; m++) {
         var indObj = { name: cfg.indicators[m].name, max: 1.0 };
@@ -512,7 +571,9 @@
           indObj.axisLabel = {
             show: true,
             fontSize: 9,
-            color: '#94a3b8',
+            color: '#64748b',
+            textBorderColor: '#ffffff',
+            textBorderWidth: 3,
             margin: 4,
             formatter: function(val) {
               if (val === 0) return '';
@@ -522,6 +583,9 @@
         }
         indicatorConfigs.push(indObj);
       }
+
+      // Layer 1 (3 軸三角形) 圓心略往下移，與 Layer 2/3 (5 軸五邊形) 視覺重心對齊
+      var radarCenter = (cfg.indicators.length === 3) ? ['50%', '55%'] : ['50%', '50%'];
 
       var option = {
         title: {
@@ -577,8 +641,8 @@
         radar: {
           indicator: indicatorConfigs,
           shape: 'polygon',
-          center: ['50%', '50%'],
-          radius: '63%', // 放大雷達圖半徑，減少卡片四周留白
+          center: radarCenter,
+          radius: '57%', // 預留左右文字安全邊距，避免窄卡片裁切
           nameGap: 6,
           splitNumber: 4,
           axisLabel: { show: false }, // 關閉其餘軸線刻度，僅保留第 0 軸刻度
