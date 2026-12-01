@@ -432,7 +432,8 @@
       var seriesData = [];
       var deviceLegendNames = [];
       var rawDisplayMap = {};
-      var isSingleDevice = Object.keys(devices).length === 1;
+      var deviceKeys = Object.keys(devices);
+      var isSingleDevice = deviceKeys.length === 1;
 
       var thrValues = [];
       var thrTexts = [];
@@ -443,10 +444,12 @@
       }
       rawDisplayMap['標準門檻 (中位數 100%)'] = thrTexts;
 
-      // 1. 觀察設備線條（含微透明面積填色、Hover 聚焦、破表空心環與單台頂點數值）
+      // 1. 觀察設備線條（含微透明面積填色、Hover 聚焦，並以原生座標精準疊加破表空心環）
       var devIdx = 0;
       for (var dev in devices) {
         var scores = [];
+        var cappedScores = [];
+        var hasCapped = false;
         rawDisplayMap[dev] = [];
         deviceLegendNames.push(dev);
         var currentColor = devColors[devIdx % devColors.length];
@@ -460,6 +463,14 @@
             rawRatio = actMetric.num / thrMetric.num;
           }
 
+          var isCapped = rawRatio > 2.0;
+          if (isCapped) {
+            hasCapped = true;
+            cappedScores.push(1.0);
+          } else {
+            cappedScores.push('-');
+          }
+
           rawDisplayMap[dev].push({
             act: actMetric.text,
             thr: thrMetric.text,
@@ -470,6 +481,7 @@
           scores.push(calcPiecewiseScore(rawRatio));
         }
 
+        // 主多邊形折線與填色
         seriesData.push({
           name: dev,
           value: scores,
@@ -478,62 +490,6 @@
           itemStyle: { color: currentColor },
           lineStyle: { color: currentColor, width: 2 },
           areaStyle: { color: currentColor, opacity: 0.08 },
-          label: {
-            show: true,
-            position: 'inside',
-            formatter: (function(devName, showVal) {
-              return function(params) {
-                var dimIdx = (typeof params.dimensionIndex === 'number') ? params.dimensionIndex : -1;
-                var list = rawDisplayMap[devName] || [];
-                var item = (dimIdx >= 0) ? list[dimIdx] : null;
-                if (!item) return '';
-
-                var isCapped = item.rawRatio > 2.0;
-                var hasText = showVal && item.act && item.act !== '-';
-
-                if (hasText && isCapped) {
-                  return '{spacer|}\n{cap|}\n{val|' + item.act + '}';
-                } else if (hasText) {
-                  return '{spacer|}\n{dot|}\n{val|' + item.act + '}';
-                } else if (isCapped) {
-                  return '{cap|}';
-                }
-                return '';
-              };
-            })(dev, isSingleDevice),
-            rich: {
-              spacer: {
-                height: 15,
-                lineHeight: 15
-              },
-              dot: {
-                width: 10,
-                height: 10,
-                lineHeight: 10
-              },
-              cap: {
-                width: 10,
-                height: 10,
-                lineHeight: 10,
-                borderRadius: 6,
-                borderColor: currentColor,
-                borderWidth: 2,
-                backgroundColor: '#ffffff'
-              },
-              val: {
-                height: 15,
-                lineHeight: 15,
-                fontSize: 9.5,
-                fontWeight: 'bold',
-                color: '#1e293b',
-                backgroundColor: 'rgba(255, 255, 255, 0.9)',
-                borderColor: '#cbd5e1',
-                borderWidth: 0.5,
-                borderRadius: 3,
-                padding: [0, 4]
-              }
-            }
-          },
           emphasis: {
             focus: 'series',
             lineStyle: { width: 3.5 },
@@ -542,10 +498,35 @@
           blur: {
             lineStyle: { opacity: 0.15 },
             areaStyle: { opacity: 0.02 },
-            itemStyle: { opacity: 0.15 },
-            label: { opacity: 0.15 }
+            itemStyle: { opacity: 0.15 }
           }
         });
+
+        // 破表點（> 200%）精準頂點空心雙環標記
+        if (hasCapped) {
+          seriesData.push({
+            name: dev,
+            value: cappedScores,
+            symbol: 'circle',
+            symbolSize: 9,
+            silent: true,
+            itemStyle: {
+              color: '#ffffff',
+              borderColor: currentColor,
+              borderWidth: 2.5
+            },
+            lineStyle: { width: 0, opacity: 0 },
+            areaStyle: { opacity: 0 },
+            emphasis: {
+              focus: 'series',
+              itemStyle: { borderWidth: 3 }
+            },
+            blur: {
+              itemStyle: { opacity: 0.15 }
+            }
+          });
+        }
+
         devIdx++;
       }
 
@@ -563,10 +544,21 @@
         }
       });
 
-      // 3. 僅在正上方第一根軸線顯示百分比刻度（50% / 100% / 150% / 200%），加上白邊防止線條遮擋
+      // 3. 指標標籤（單台設備時將實測值整合至指標名稱下方，避免遮擋內部圖形與刻度）
+      var singleDevKey = isSingleDevice ? deviceKeys[0] : null;
+      var singleDevColor = devColors[0];
       var indicatorConfigs = [];
+
       for (var m = 0; m < cfg.indicators.length; m++) {
-        var indObj = { name: cfg.indicators[m].name, max: 1.0 };
+        var indLabel = cfg.indicators[m].name;
+        if (isSingleDevice && rawDisplayMap[singleDevKey] && rawDisplayMap[singleDevKey][m]) {
+          var actText = rawDisplayMap[singleDevKey][m].act;
+          if (actText && actText !== '-') {
+            indLabel += '\n{val|' + actText + '}';
+          }
+        }
+
+        var indObj = { name: indLabel, max: 1.0 };
         if (m === 0) {
           indObj.axisLabel = {
             show: true,
@@ -574,7 +566,7 @@
             color: '#64748b',
             textBorderColor: '#ffffff',
             textBorderWidth: 3,
-            margin: 4,
+            margin: 8, // 往左微調間距，避開 12 點鐘頂點圓環
             formatter: function(val) {
               if (val === 0) return '';
               return Math.round(val * 200) + '%';
@@ -585,7 +577,7 @@
       }
 
       // Layer 1 (3 軸三角形) 圓心略往下移，與 Layer 2/3 (5 軸五邊形) 視覺重心對齊
-      var radarCenter = (cfg.indicators.length === 3) ? ['50%', '55%'] : ['50%', '50%'];
+      var radarCenter = (cfg.indicators.length === 3) ? ['50%', '54%'] : ['50%', '51%'];
 
       var option = {
         title: {
@@ -642,8 +634,8 @@
           indicator: indicatorConfigs,
           shape: 'polygon',
           center: radarCenter,
-          radius: '57%', // 預留左右文字安全邊距，避免窄卡片裁切
-          nameGap: 6,
+          radius: '55%', // 預留左右文字與單機數值安全邊距
+          nameGap: 8,
           splitNumber: 4,
           axisLabel: { show: false }, // 關閉其餘軸線刻度，僅保留第 0 軸刻度
           axisName: {
@@ -651,7 +643,16 @@
             fontSize: 10.5,
             fontWeight: 500,
             lineHeight: 13,
-            overflow: 'none' // 依手動設定的 \n 斷行，避免英文單字被腰斬
+            overflow: 'none', // 依手動設定的 \n 斷行，避免英文單字被腰斬
+            rich: {
+              val: {
+                color: singleDevColor,
+                fontSize: 10.5,
+                fontWeight: 'bold',
+                lineHeight: 15,
+                padding: [1, 0, 0, 0]
+              }
+            }
           },
           splitLine: { lineStyle: { color: '#e2e8f0' } },
           axisLine: { lineStyle: { color: '#e2e8f0' } },
