@@ -7,9 +7,11 @@
   <script>
     window.onerror = function(msg, url, line) {
       setTimeout(function() {
-        var sb = document.getElementById('status-bar');
-        if (sb) {
-          sb.style.background = '#ffebee';
+        var sb = document.getElementById('status-text');
+        var bar = document.getElementById('status-bar');
+        if (bar && sb) {
+          bar.style.background = '#ffebee';
+          bar.style.borderLeftColor = '#c62828';
           sb.style.color = '#c62828';
           sb.innerText = '[JS 錯誤] ' + msg + ' (第 ' + line + ' 行)';
         }
@@ -23,14 +25,131 @@
 
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 4px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #fff; }
-    #status-bar { font-size: 12px; color: #333; margin-bottom: 4px; padding: 5px 10px; background: #e3f2fd; border-radius: 4px; border-left: 4px solid #1976d2; font-weight: 500; }
-    .radar-grid { display: flex; width: 100%; height: calc(95vh - 32px); gap: 8px; }
-    .radar-card { flex: 1; height: 100%; min-width: 0; border: 1px solid #e0e0e0; border-radius: 8px; padding: 2px; background: #fff; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden; /* 杜絕 Tableau 容器出現垂直/水平捲軸 */
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif;
+      background: #f8fafc;
+    }
+    body {
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    /* 頂部防擠壓狀態列 */
+    #status-bar {
+      flex-shrink: 0;
+      min-height: 30px;
+      font-size: 12px;
+      color: #1e293b;
+      padding: 4px 10px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-left: 4px solid #0284c7;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    }
+    #status-text {
+      display: flex;
+      align-items: center;
+      flex-wrap: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      gap: 8px;
+      min-width: 0;
+    }
+    .site-badge {
+      font-weight: 700;
+      color: #0f172a;
+      background: #e0f2fe;
+      padding: 1px 7px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+    .dev-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: #475569;
+      flex-shrink: 0;
+    }
+    .dev-pill {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+      padding: 0px 6px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .dev-more {
+      background: #e2e8f0;
+      color: #334155;
+      padding: 0px 6px;
+      border-radius: 10px;
+      font-size: 11px;
+      cursor: help;
+    }
+
+    /* 頂部全域門檻圖例 */
+    .global-legend {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: #475569;
+      background: #f8fafc;
+      padding: 2px 8px;
+      border-radius: 4px;
+      border: 1px solid #e2e8f0;
+    }
+    .thr-line-icon {
+      display: inline-block;
+      width: 18px;
+      height: 0;
+      border-top: 2px dashed #475569;
+    }
+
+    /* 彈性三欄雷達圖容器 */
+    .radar-grid {
+      flex: 1;
+      min-height: 0; /* 關鍵：允許 flex 子元素在高度縮小時正確收縮 */
+      display: flex;
+      width: 100%;
+      gap: 8px;
+    }
+    .radar-card {
+      flex: 1;
+      height: 100%;
+      min-width: 0;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 4px;
+      background: #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
   </style>
 </head>
 <body>
-  <div id="status-bar">狀態：正在連線 Tableau...</div>
+  <div id="status-bar">
+    <div id="status-text">狀態：正在連線 Tableau...</div>
+    <div class="global-legend" title="雷達圖中間圈虛線代表各項指標之 100% 標準門檻（最外圈為 200% 上限）">
+      <span class="thr-line-icon"></span>
+      <span>標準門檻 (100% 中位數)</span>
+    </div>
+  </div>
+
   <div class="radar-grid">
     <div id="chart-l1" class="radar-card"></div>
     <div id="chart-l2" class="radar-card"></div>
@@ -39,6 +158,7 @@
 
   <script>
     var statusBar = document.getElementById('status-bar');
+    var statusText = document.getElementById('status-text');
 
     var chartL1 = echarts.init(document.getElementById('chart-l1'));
     var chartL2 = echarts.init(document.getElementById('chart-l2'));
@@ -57,8 +177,9 @@
 
       if (!feedSheet) {
         statusBar.style.background = '#fff3e0';
-        statusBar.style.color = '#e65100';
-        statusBar.innerText = '[警告] 找不到名為 Radar_Data_Feed 的工作表！';
+        statusBar.style.borderLeftColor = '#e65100';
+        statusText.style.color = '#e65100';
+        statusText.innerText = '[警告] 找不到名為 Radar_Data_Feed 的工作表！';
         return;
       }
 
@@ -66,7 +187,7 @@
         feedSheet.getSummaryDataAsync().then(function(sumdata) {
           updateAllRadars(sumdata);
         }).catch(function(err) {
-          statusBar.innerText = '[錯誤] 讀取數據失敗：' + err.message;
+          statusText.innerText = '[錯誤] 讀取數據失敗：' + err.message;
         });
       }
 
@@ -79,7 +200,7 @@
         }
       });
     }).catch(function(err) {
-      statusBar.innerText = '[錯誤] Tableau Extension 初始化失敗：' + err.message;
+      statusText.innerText = '[錯誤] Tableau Extension 初始化失敗：' + err.message;
     });
 
     function cleanStr(s) {
@@ -87,7 +208,7 @@
       return String(s).toLowerCase().replace(/[()（）\s_\-]/g, '');
     }
 
-    // 純線性等比映射 (上限 200%)
+    // 純線性等比映射 (上限 200% -> 1.0，門檻 100% -> 0.5)
     function calcPiecewiseScore(ratio) {
       if (!ratio || ratio <= 0) return 0;
       var maxCap = 2.0;
@@ -107,9 +228,27 @@
       return textVal;
     }
 
+    // 產生防換行擠壓的設備膠囊 HTML（超過 3 台自動摺疊，懸停顯示完整清單）
+    function buildDevicePillsHtml(label, list) {
+      if (!list || list.length === 0) {
+        return '<span class="dev-group">' + label + ' (0 台)：<span class="dev-pill">無</span></span>';
+      }
+      var maxShow = 3;
+      var shown = list.slice(0, maxShow);
+      var pills = shown.map(function(name) {
+        return '<span class="dev-pill">' + name + '</span>';
+      }).join('');
+
+      if (list.length > maxShow) {
+        var restCount = list.length - maxShow;
+        pills += '<span class="dev-more" title="完整清單：' + list.join('、') + '">+' + restCount + ' 台</span>';
+      }
+      return '<span class="dev-group">' + label + ' (' + list.length + ' 台)：' + pills + '</span>';
+    }
+
     function updateAllRadars(sumdata) {
       if (!sumdata || !sumdata.data || sumdata.data.length === 0) {
-        statusBar.innerText = '[警告] Radar_Data_Feed 內無資料，請檢查篩選器。';
+        statusText.innerText = '[警告] Radar_Data_Feed 內無資料，請檢查篩選器。';
         return;
       }
 
@@ -195,7 +334,7 @@
           if (!devices_l1[k1]) devices_l1[k1] = {};
           devices_l1[k1][cleanKey2] = dataObj;
 
-          // Layer 2 (5G 設備 - 去重)
+          // Layer 2 (5G 設備)
           var k2 = rowNrbts || (rowSite ? (rowSite + ' 5G') : '5G 設備');
           if (!devices_l2[k2]) devices_l2[k2] = {};
           devices_l2[k2][cleanKey2] = dataObj;
@@ -222,17 +361,19 @@
         }
       }
 
-      // 拓撲狀態列
+      // 渲染單行膠囊狀態列（不換行、不擠壓下方圖表）
       var siteNames = Object.keys(siteNamesSet);
       var lnbtsNames = Object.keys(lnbtsSet);
       var nrbtsNames = Object.keys(nrbtsSet);
 
-      var siteStr = siteNames.length > 0 ? ('【' + siteNames.join('、') + '】') : '【基站】';
-      var text4G = '4G 設備 (' + lnbtsNames.length + ' 台)：' + (lnbtsNames.length > 0 ? lnbtsNames.join('、') : '無');
-      var text5G = '5G 設備 (' + nrbtsNames.length + ' 台)：' + (nrbtsNames.length > 0 ? nrbtsNames.join('、') : '無');
+      var siteTitle = siteNames.length > 0 ? siteNames.join('、') : '基站';
+      statusText.innerHTML =
+        '<span class="site-badge" title="' + siteTitle + '">' + siteTitle + '</span>' +
+        buildDevicePillsHtml('4G 設備', lnbtsNames) +
+        '<span style="color:#cbd5e1;">|</span>' +
+        buildDevicePillsHtml('5G 設備', nrbtsNames);
 
-      statusBar.innerText = siteStr + ' ' + text4G + ' ｜ ' + text5G;
-
+      // 優化指標換行位置，避免單字從中間被切斷
       var l1 = {
         title: 'Layer 1 4G Anchor Health',
         indicators: [
@@ -257,17 +398,17 @@
         title: 'Layer 3 使用率與流量',
         indicators: [
           { name: 'ENB_LOAD\nACT_UE_AVG', match: ['enbload'] },
-          { name: '5G DL Traffic\nAchievement', match: ['5gdltraff', 'trafficac'] },
+          { name: '5G DL Traffic\n達標率', match: ['5gdltraff', 'trafficac'] },
           { name: '5G TOR', match: ['tor', '5gtor', 'trafficoffloa'] },
           { name: 'NSA Avg\nnr user', match: ['nsaavgnr'] },
           { name: 'Avg UEs\nEN-DC', match: ['avguesen'] }
         ]
       };
 
-      // 各圖層指派互不重複的高對比專屬調色盤
-      var colorsL1 = ['#1890ff', '#13c2c2', '#2f54eb', '#0050b3', '#003a8c']; // 科技藍青 (4G)
-      var colorsL2 = ['#722ed1', '#eb2f96', '#9254de', '#f759ab', '#531dab']; // 未來紫粉 (5G)
-      var colorsL3 = ['#fa8c16', '#389e0d', '#595959', '#d46b08', '#08979c']; // 活力橘 ＋ 森林深綠 ＋ 石板灰 (高對比)
+      // 避開紅色/粉紅色，確保與深炭灰基準線有高對比度
+      var colorsL1 = ['#0284c7', '#0d9488', '#2563eb', '#0369a1', '#1d4ed8']; // 科技藍青 (4G)
+      var colorsL2 = ['#7c3aed', '#4f46e5', '#0891b2', '#6d28d9', '#4338ca']; // 靛紫藍綠 (5G)
+      var colorsL3 = ['#ea580c', '#16a34a', '#d97706', '#059669', '#b45309']; // 活力琥珀橘綠 (跨層組合)
 
       renderRadar(chartL1, l1, devices_l1, thresholds, colorsL1);
       renderRadar(chartL2, l2, devices_l2, thresholds, colorsL2);
@@ -287,24 +428,26 @@
     }
 
     function renderRadar(chart, cfg, devices, thresholds, customColors) {
-      var devColors = customColors || ['#1890ff', '#52c41a', '#fa8c16', '#722ed1', '#13c2c2'];
+      var devColors = customColors || ['#0284c7', '#16a34a', '#ea580c', '#7c3aed', '#0d9488'];
       var seriesData = [];
+      var deviceLegendNames = [];
       var rawDisplayMap = {};
 
       var thrValues = [];
       var thrTexts = [];
       for (var t = 0; t < cfg.indicators.length; t++) {
-        thrValues.push(0.5);
+        thrValues.push(0.5); // 100% 門檻固定位於半徑 50% 處
         var thrItem = findMetric(thresholds, cfg.indicators[t].match);
         thrTexts.push({ act: thrItem.text, thr: thrItem.text });
       }
       rawDisplayMap['標準門檻 (中位數 100%)'] = thrTexts;
 
-      // 1. 觀察設備線條（依專屬色盤分派顏色）
+      // 1. 觀察設備線條（含微透明面積填色與 Hover 聚焦效果）
       var devIdx = 0;
       for (var dev in devices) {
         var scores = [];
         rawDisplayMap[dev] = [];
+        deviceLegendNames.push(dev);
         var currentColor = devColors[devIdx % devColors.length];
 
         for (var ind = 0; ind < cfg.indicators.length; ind++) {
@@ -329,45 +472,79 @@
           name: dev,
           value: scores,
           symbol: 'circle',
-          symbolSize: 4,
+          symbolSize: 5,
           itemStyle: { color: currentColor },
           lineStyle: { color: currentColor, width: 2 },
-          areaStyle: { color: 'transparent' }
+          areaStyle: { color: currentColor, opacity: 0.08 },
+          emphasis: {
+            focus: 'series',
+            lineStyle: { width: 3.5 },
+            areaStyle: { opacity: 0.24 }
+          },
+          blur: {
+            lineStyle: { opacity: 0.15 },
+            areaStyle: { opacity: 0.02 },
+            itemStyle: { opacity: 0.15 }
+          }
         });
         devIdx++;
       }
 
-      // 2. 標準門檻線條（固定紅色虛線，排在圖例末端）
+      // 2. 標準門檻線條（改為深炭灰虛線 + 極淡靶心底色，消除紅色告警誤解）
       seriesData.push({
         name: '標準門檻 (中位數 100%)',
         value: thrValues,
         symbol: 'none',
-        itemStyle: { color: '#ff4d4f' },
-        lineStyle: { type: 'dashed', color: '#ff4d4f', width: 2 }
+        itemStyle: { color: '#475569' },
+        lineStyle: { type: 'dashed', color: '#475569', width: 2 },
+        areaStyle: { color: 'rgba(71, 85, 105, 0.05)' },
+        blur: {
+          lineStyle: { opacity: 0.55 },
+          areaStyle: { opacity: 0.03 }
+        }
       });
 
+      // 3. 僅在正上方第一根軸線顯示百分比刻度（50% / 100% / 150% / 200%）
       var indicatorConfigs = [];
       for (var m = 0; m < cfg.indicators.length; m++) {
-        indicatorConfigs.push({ name: cfg.indicators[m].name, max: 1.0 });
+        var indObj = { name: cfg.indicators[m].name, max: 1.0 };
+        if (m === 0) {
+          indObj.axisLabel = {
+            show: true,
+            fontSize: 9,
+            color: '#94a3b8',
+            margin: 4,
+            formatter: function(val) {
+              if (val === 0) return '';
+              return Math.round(val * 200) + '%';
+            }
+          };
+        }
+        indicatorConfigs.push(indObj);
       }
 
       var option = {
-        title: { text: cfg.title, left: 'center', top: 4, textStyle: { fontSize: 13, fontWeight: 'bold' } },
+        title: {
+          text: cfg.title,
+          left: 'center',
+          top: 6,
+          textStyle: { fontSize: 13, fontWeight: 'bold', color: '#0f172a' }
+        },
         tooltip: {
           trigger: 'item',
           confine: true,
           backgroundColor: 'rgba(255, 255, 255, 0.98)',
-          borderColor: '#ddd',
+          borderColor: '#cbd5e1',
           borderWidth: 1,
-          padding: [6, 10],
-          extraCssText: 'box-shadow: 0 4px 12px rgba(0,0,0,0.12); border-radius: 6px;',
-          textStyle: { color: '#333', fontSize: 11 },
+          padding: [8, 10],
+          extraCssText: 'box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12); border-radius: 6px;',
+          textStyle: { color: '#1e293b', fontSize: 11 },
           formatter: function(params) {
             var targetName = params.name;
             var isThr = (targetName.indexOf('標準門檻') >= 0);
             var devData = rawDisplayMap[targetName] || [];
 
-            var res = '<div style="font-weight:bold;margin-bottom:4px;border-bottom:1px solid #eee;padding-bottom:2px;font-size:12px;">' + targetName + '</div>';
+            var res = '<div style="font-weight:bold;margin-bottom:4px;border-bottom:1px solid #e2e8f0;padding-bottom:3px;font-size:12px;">' + targetName + '</div>';
 
             var clockwiseOrder = [0];
             for (var k = cfg.indicators.length - 1; k >= 1; k--) {
@@ -382,7 +559,7 @@
               if (isThr) {
                 res += cleanName + ' (門檻): <b>' + item.thr + '</b><br/>';
               } else {
-                res += cleanName + ': <b>' + item.act + '</b> <span style="color:#777;font-size:10px;">(門檻: ' + item.thr + '，' + item.ratio + ')</span><br/>';
+                res += cleanName + ': <b>' + item.act + '</b> <span style="color:#64748b;font-size:10px;">(門檻: ' + item.thr + '，' + item.ratio + ')</span><br/>';
               }
             }
             return res;
@@ -390,25 +567,37 @@
         },
         legend: {
           bottom: 4,
-          type: 'scroll',
-          textStyle: { fontSize: 11 }
+          type: 'plain', // 多行自動換行，取代單行滾動小箭頭
+          data: deviceLegendNames, // 標準門檻已整合至頂部狀態列，底部圖例專心顯示設備
+          itemWidth: 14,
+          itemHeight: 8,
+          itemGap: 8,
+          textStyle: { fontSize: 10.5, color: '#334155' }
         },
         radar: {
           indicator: indicatorConfigs,
           shape: 'polygon',
-          center: ['50%', '52%'],
-          radius: '55%',
+          center: ['50%', '50%'],
+          radius: '63%', // 放大雷達圖半徑，減少卡片四周留白
+          nameGap: 6,
           splitNumber: 4,
+          axisLabel: { show: false }, // 關閉其餘軸線刻度，僅保留第 0 軸刻度
           axisName: {
-            color: '#333',
-            fontSize: 10,
-            lineHeight: 12,
-            overflow: 'break',
-            width: 65
+            color: '#334155',
+            fontSize: 10.5,
+            fontWeight: 500,
+            lineHeight: 13,
+            overflow: 'none' // 依手動設定的 \n 斷行，避免英文單字被腰斬
           },
+          splitLine: { lineStyle: { color: '#e2e8f0' } },
+          axisLine: { lineStyle: { color: '#e2e8f0' } },
           splitArea: { show: true, areaStyle: { color: ['#ffffff', '#f8fafc'] } }
         },
-        series: [{ type: 'radar', data: seriesData }]
+        series: [{
+          type: 'radar',
+          emphasis: { focus: 'series' },
+          data: seriesData
+        }]
       };
 
       chart.setOption(option, true);
