@@ -41,7 +41,7 @@
       gap: 6px;
     }
 
-    /* 頂部防擠壓狀態列（調整為原尺寸放大 50%：18px） */
+    /* 頂部防擠壓狀態列（原尺寸放大 50%：18px） */
     #status-bar {
       flex-shrink: 0;
       min-height: 38px;
@@ -67,6 +67,12 @@
       white-space: nowrap;
       gap: 8px;
       min-width: 0;
+    }
+    .status-right {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
     }
     .site-badge {
       font-weight: 700;
@@ -99,6 +105,37 @@
       border-radius: 12px;
       font-size: 16px;
       cursor: help;
+    }
+
+    /* 中英文 KPI 模式切換器 */
+    .mode-switch {
+      display: inline-flex;
+      align-items: center;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .mode-btn {
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-size: 15px;
+      font-weight: 600;
+      padding: 2px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: inherit;
+    }
+    .mode-btn:hover {
+      color: #0f172a;
+    }
+    .mode-btn.active {
+      background: #0284c7;
+      color: #ffffff;
+      box-shadow: 0 1px 2px rgba(2, 132, 199, 0.25);
     }
 
     /* 頂部比例尺與門檻全域說明（放大 50%：16px） */
@@ -144,11 +181,17 @@
 <body>
   <div id="status-bar">
     <div id="status-text">狀態：正在連線 Tableau...</div>
-    <div class="global-legend" title="雷達圖共 4 圈，每圈代表 50%（最外圈為 200% 上限，空心雙環頂點代表超過 200%）；中間深灰虛線為 100% 標準門檻">
-      <span>每圈 50% (外圈 200%)</span>
-      <span style="color:#cbd5e1;">|</span>
-      <span class="thr-line-icon"></span>
-      <span>標準門檻 (100% 中位數)</span>
+    <div class="status-right">
+      <div class="mode-switch" role="group" aria-label="KPI 語言模式切換">
+        <button type="button" id="btn-mode-zh" class="mode-btn active" onclick="setKpiMode('zh')">中文 KPI</button>
+        <button type="button" id="btn-mode-en" class="mode-btn" onclick="setKpiMode('en')">英文 KPI</button>
+      </div>
+      <div class="global-legend" title="雷達圖共 4 圈，每圈代表 50%（最外圈為 200% 上限，空心雙環頂點代表超過 200%）；中間深灰虛線為 100% 標準門檻">
+        <span>每圈 50% (外圈 200%)</span>
+        <span style="color:#cbd5e1;">|</span>
+        <span class="thr-line-icon"></span>
+        <span>標準門檻 (100% 中位數)</span>
+      </div>
     </div>
   </div>
 
@@ -165,6 +208,26 @@
     var chartL1 = echarts.init(document.getElementById('chart-l1'));
     var chartL2 = echarts.init(document.getElementById('chart-l2'));
     var chartL3 = echarts.init(document.getElementById('chart-l3'));
+
+    // KPI 顯示模式：'zh'（中文 KPI）或 'en'（英文 KPI）
+    var currentKpiMode = 'zh';
+    var cachedSumdata = null;
+
+    function setKpiMode(mode) {
+      if (currentKpiMode === mode) return;
+      currentKpiMode = mode;
+
+      var btnZh = document.getElementById('btn-mode-zh');
+      var btnEn = document.getElementById('btn-mode-en');
+      if (btnZh && btnEn) {
+        btnZh.className = (mode === 'zh') ? 'mode-btn active' : 'mode-btn';
+        btnEn.className = (mode === 'en') ? 'mode-btn active' : 'mode-btn';
+      }
+
+      if (cachedSumdata) {
+        updateAllRadars(cachedSumdata);
+      }
+    }
 
     tableau.extensions.initializeAsync().then(function() {
       var dashboard = tableau.extensions.dashboardContent.dashboard;
@@ -187,6 +250,7 @@
 
       function render() {
         feedSheet.getSummaryDataAsync().then(function(sumdata) {
+          cachedSumdata = sumdata;
           updateAllRadars(sumdata);
         }).catch(function(err) {
           statusText.innerText = '[錯誤] 讀取數據失敗：' + err.message;
@@ -375,35 +439,35 @@
         '<span style="color:#cbd5e1;">|</span>' +
         buildDevicePillsHtml('5G 設備', nrbtsNames);
 
-      // 優化指標換行位置，避免單字從中間被切斷
+      // 中英文雙語 KPI 對照設定（zh: 中文 KPI, en: 括弧內英文 KPI）
       var l1 = {
         title: 'Layer 1 4G Anchor Health',
         indicators: [
-          { name: 'RRC conn\nUE cells', match: ['rrcconn'] },
-          { name: 'Avg UEs\nEN-DC', match: ['avguesen'] },
-          { name: 'Avg CA capab\nUEs DL', match: ['avgcacap'] }
+          { zh: '4G 連線人數', en: 'RRC conn\nUE cells', match: ['rrcconn'] },
+          { zh: '5G ENDC\n(雙連線)的人數', en: 'Avg UEs\nEN-DC', match: ['avguesen'] },
+          { zh: '支援CA(高速連線)\n的人數', en: 'Avg CA capab\nUEs DL', match: ['avgcacap'] }
         ]
       };
 
       var l2 = {
         title: 'Layer 2 5G 本身品質',
         indicators: [
-          { name: 'PDSCH_4TX\nRI_02', match: ['pdsch4t'] },
-          { name: 'UE_PSCELL\nACT_SCELL', match: ['uepscell'] },
-          { name: 'NSA Avg\nnr user', match: ['nsaavgnr'] },
-          { name: 'PRB util\nPDSCH', match: ['prbutil'] },
-          { name: 'MAC cell\nthp PDSCH', match: ['maccellthp'] }
+          { zh: '5G 多天線傳輸\n使用次數', en: 'PDSCH_4TX\nRI_02', match: ['pdsch4t'] },
+          { zh: '5G 服務\n可及性', en: 'UE_PSCELL\nACT_SCELL', match: ['uepscell'] },
+          { zh: '實際可使用5G\n的用戶數', en: 'NSA Avg\nnr user', match: ['nsaavgnr'] },
+          { zh: '5G 無線資源\n使用率', en: 'PRB util\nPDSCH', match: ['prbutil'] },
+          { zh: '5G 傳輸\n速率', en: 'MAC cell\nthp PDSCH', match: ['maccellthp'] }
         ]
       };
 
       var l3 = {
         title: 'Layer 3 使用率與流量',
         indicators: [
-          { name: 'ENB_LOAD\nACT_UE_AVG', match: ['enbload'] },
-          { name: '5G DL Traffic\n達標率', match: ['5gdltraff', 'trafficac'] },
-          { name: '5G TOR', match: ['tor', '5gtor', 'trafficoffloa'] },
-          { name: 'NSA Avg\nnr user', match: ['nsaavgnr'] },
-          { name: 'Avg UEs\nEN-DC', match: ['avguesen'] }
+          { zh: '(4G + 5G)\n連線人數', en: 'ENB_LOAD\nACT_UE_AVG', match: ['enbload'] },
+          { zh: '5G 下行流量\n達成率', en: '5G DL Traffic\nAchievement', match: ['5gdltraff', 'trafficac'] },
+          { zh: '5G 流量\n占比', en: '5G TOR', match: ['tor', '5gtor', 'trafficoffloa'] },
+          { zh: '實際使用5G\n傳輸的人數', en: 'NSA Avg\nnr user', match: ['nsaavgnr'] },
+          { zh: '5G 雙連線\n用戶數', en: 'Avg UEs\nEN-DC', match: ['avguesen'] }
         ]
       };
 
@@ -546,13 +610,13 @@
         }
       });
 
-      // 3. 指標標籤（移除軸線上的百分比文字，僅保留指標名稱與單機實測值）
+      // 3. 指標標籤（依 currentKpiMode 切換中文或英文，單台設備時附加實測數值）
       var singleDevKey = isSingleDevice ? deviceKeys[0] : null;
       var singleDevColor = devColors[0];
       var indicatorConfigs = [];
 
       for (var m = 0; m < cfg.indicators.length; m++) {
-        var indLabel = cfg.indicators[m].name;
+        var indLabel = (currentKpiMode === 'zh') ? cfg.indicators[m].zh : cfg.indicators[m].en;
         if (isSingleDevice && rawDisplayMap[singleDevKey] && rawDisplayMap[singleDevKey][m]) {
           var actText = rawDisplayMap[singleDevKey][m].act;
           if (actText && actText !== '-') {
@@ -595,7 +659,8 @@
 
             for (var c = 0; c < clockwiseOrder.length; c++) {
               var i = clockwiseOrder[c];
-              var cleanName = cfg.indicators[i].name.replace('\n', ' ');
+              var rawTitle = (currentKpiMode === 'zh') ? cfg.indicators[i].zh : cfg.indicators[i].en;
+              var cleanName = rawTitle.replace(/\n/g, (currentKpiMode === 'zh') ? '' : ' ');
               var item = devData[i] || { act: '-', thr: '-', ratio: '-' };
 
               if (isThr) {
