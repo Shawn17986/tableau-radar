@@ -312,7 +312,7 @@
       return '<span class="dev-group">' + label + ' (' + list.length + ' 台)：' + pills + '</span>';
     }
 
-    // 依卡片實際寬高計算自適應字級與圖形半徑（支援不同螢幕解析度與容器比例）
+    // 依卡片實際寬高計算自適應字級、標籤間距與安全像素半徑（支援不同解析度並杜絕左右裁切）
     function getResponsiveLayout(cardEl, axisCount) {
       var w = (cardEl && cardEl.clientWidth) ? cardEl.clientWidth : 450;
       var h = (cardEl && cardEl.clientHeight) ? cardEl.clientHeight : 520;
@@ -321,29 +321,33 @@
       var scale = Math.min(w / 480, h / 540);
       scale = Math.max(0.62, Math.min(1.65, scale));
 
-      var titleFont = Math.round(22 * scale);
-      var kpiFont = Math.round(17 * scale);
-      var kpiLineHeight = Math.round(21 * scale);
-      var valLineHeight = Math.round(24 * scale);
+      var titleFont = Math.round(21 * scale);
+      var kpiFont = Math.round(16 * scale);
+      var kpiLineHeight = Math.round(20 * scale);
+      var valLineHeight = Math.round(23 * scale);
       var legendFont = Math.round(16 * scale);
       var tooltipFont = Math.round(16 * scale);
-      var nameGap = Math.max(6, Math.round(9 * scale));
 
-      // 預留左右與上下標籤空間，精準換算可用像素半徑，杜絕文字被卡片邊緣裁切
-      var sideAllowance = Math.max(76, Math.round(kpiFont * 6.4));
-      var topBottomAllowance = Math.max(88, Math.round(titleFont + legendFont + kpiLineHeight * 3.3 + 26));
+      // 加大 KPI 文字及數值與雷達圖外框的呼吸距離（nameGap）
+      var nameGap = Math.max(13, Math.round(16 * scale));
 
-      var maxRx = (w / 2) - sideAllowance;
-      var maxRy = (h - topBottomAllowance) / 2;
-      var baseRadius = Math.max(46, Math.min(maxRx, maxRy));
+      // 精準預留「標籤間距 + 最長單行文字寬度 + 外側安全邊距」，確保任何字元都不會被左右邊框裁切
+      var maxLabelWidth = Math.max(94, Math.round(kpiFont * 7.6));
+      var sideAllowance = nameGap + maxLabelWidth + Math.round(6 * scale);
+      var topBottomAllowance = Math.max(96, Math.round(titleFont + legendFont + kpiLineHeight * 3.2 + nameGap * 2 + 24));
 
-      // 3 軸三角形視覺高度較扁，適度放大半徑並微調圓心，使視覺重心與右側五邊形對齊
+      // 五邊形左右頂點水平投影為 cos(18°) ≈ 0.951
+      var maxRx = Math.max(42, ((w / 2) - sideAllowance) / 0.951);
+      var maxRy = Math.max(42, (h - topBottomAllowance) / 2);
+      var baseRadius = Math.min(maxRx, maxRy);
+
+      // 3 軸三角形左右頂點水平投影為 cos(30°) ≈ 0.866，垂直總跨度為 1.5 倍半徑
       var radius = baseRadius;
       var centerY = '51%';
       if (axisCount === 3) {
-        var triMaxRx = (w / 2) - Math.round(sideAllowance * 0.88);
-        var triMaxRy = (h - topBottomAllowance) * 0.57;
-        radius = Math.max(52, Math.min(triMaxRx, triMaxRy, Math.round(baseRadius * 1.15)));
+        var triMaxRx = Math.max(48, ((w / 2) - sideAllowance) / 0.866);
+        var triMaxRy = Math.max(48, (h - topBottomAllowance) / 1.5);
+        radius = Math.min(triMaxRx, triMaxRy, Math.round(baseRadius * 1.15));
         centerY = '56%';
       }
 
@@ -490,7 +494,7 @@
         '<span style="color:#cbd5e1;">|</span>' +
         buildDevicePillsHtml('5G 設備', nrbtsNames);
 
-      // 中英文雙語 KPI 對照設定（精簡單行字數，防止窄卡片左右邊框裁切）
+      // 中英文雙語 KPI 對照設定（控制單行長度，確保窄螢幕也完整不裁切）
       var l1 = {
         title: 'Layer 1 4G Anchor Health',
         indicators: [
@@ -707,8 +711,8 @@
           indicator: indicatorConfigs,
           shape: 'polygon',
           center: layout.center,
-          radius: layout.radius, // 依容器實際寬高計算的像素半徑，防止任何解析度裁切
-          nameGap: layout.nameGap,
+          radius: layout.radius, // 依容器實際寬高與安全邊距計算的像素半徑
+          nameGap: layout.nameGap, // 加大指標文字及數值與雷達圖外框的間距
           splitNumber: 4,
           axisLabel: { show: false },
           axisName: {
@@ -723,7 +727,7 @@
                 fontSize: layout.kpiFont,
                 fontWeight: 'bold',
                 lineHeight: layout.valLineHeight,
-                padding: [1, 0, 0, 0]
+                padding: [3, 0, 0, 0]
               }
             }
           },
