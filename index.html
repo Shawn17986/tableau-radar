@@ -35,17 +35,17 @@
       background: #f8fafc;
     }
     body {
-      padding: 6px;
+      padding: clamp(4px, 0.5vw, 8px);
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: clamp(4px, 0.5vw, 8px);
     }
 
-    /* 頂部防擠壓狀態列（原尺寸放大 50%：18px） */
+    /* 頂部自適應狀態列：依螢幕寬度自動縮放，窄螢幕時自動換行不截斷 5G 設備名稱 */
     #status-bar {
       flex-shrink: 0;
-      min-height: 38px;
-      font-size: 18px;
+      min-height: 36px;
+      font-size: clamp(13px, 1.1vw, 20px);
       color: #1e293b;
       padding: 5px 10px;
       background: #ffffff;
@@ -55,24 +55,23 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      flex-wrap: wrap;
+      gap: 6px 12px;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
     }
     #status-text {
       display: flex;
       align-items: center;
-      flex-wrap: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      gap: 8px;
+      flex-wrap: wrap;
+      gap: 6px 8px;
       min-width: 0;
     }
     .status-right {
-      flex-shrink: 0;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      flex-wrap: wrap;
+      gap: 6px 8px;
+      margin-left: auto;
     }
     .site-badge {
       font-weight: 700;
@@ -95,7 +94,7 @@
       color: #334155;
       padding: 1px 8px;
       border-radius: 12px;
-      font-size: 16px;
+      font-size: clamp(12px, 0.98vw, 18px);
       font-weight: 500;
     }
     .dev-more {
@@ -103,7 +102,7 @@
       color: #334155;
       padding: 1px 8px;
       border-radius: 12px;
-      font-size: 16px;
+      font-size: clamp(12px, 0.98vw, 18px);
       cursor: help;
     }
 
@@ -121,13 +120,14 @@
       border: none;
       background: transparent;
       color: #475569;
-      font-size: 15px;
+      font-size: clamp(12px, 0.95vw, 17px);
       font-weight: 600;
-      padding: 2px 10px;
+      padding: 2px 9px;
       border-radius: 4px;
       cursor: pointer;
       transition: all 0.15s ease;
       font-family: inherit;
+      white-space: nowrap;
     }
     .mode-btn:hover {
       color: #0f172a;
@@ -138,22 +138,22 @@
       box-shadow: 0 1px 2px rgba(2, 132, 199, 0.25);
     }
 
-    /* 頂部比例尺與門檻全域說明（放大 50%：16px） */
+    /* 頂部比例尺與門檻全域說明 */
     .global-legend {
-      flex-shrink: 0;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      font-size: 16px;
+      gap: 6px;
+      font-size: clamp(12px, 0.95vw, 17px);
       color: #475569;
       background: #f8fafc;
-      padding: 2px 10px;
+      padding: 2px 9px;
       border-radius: 5px;
       border: 1px solid #e2e8f0;
+      white-space: nowrap;
     }
     .thr-line-icon {
       display: inline-block;
-      width: 22px;
+      width: 20px;
       height: 0;
       border-top: 2.5px dashed #475569;
     }
@@ -164,7 +164,7 @@
       min-height: 0; /* 關鍵：允許 flex 子元素在高度縮小時正確收縮 */
       display: flex;
       width: 100%;
-      gap: 8px;
+      gap: clamp(6px, 0.6vw, 10px);
     }
     .radar-card {
       flex: 1;
@@ -195,7 +195,7 @@
     </div>
   </div>
 
-  <div class="radar-grid">
+  <div class="radar-grid" id="radar-grid">
     <div id="chart-l1" class="radar-card"></div>
     <div id="chart-l2" class="radar-card"></div>
     <div id="chart-l3" class="radar-card"></div>
@@ -310,6 +310,57 @@
         pills += '<span class="dev-more" title="完整清單：' + list.join('、') + '">+' + restCount + ' 台</span>';
       }
       return '<span class="dev-group">' + label + ' (' + list.length + ' 台)：' + pills + '</span>';
+    }
+
+    // 依卡片實際寬高計算自適應字級與圖形半徑（支援不同螢幕解析度與容器比例）
+    function getResponsiveLayout(cardEl, axisCount) {
+      var w = (cardEl && cardEl.clientWidth) ? cardEl.clientWidth : 450;
+      var h = (cardEl && cardEl.clientHeight) ? cardEl.clientHeight : 520;
+
+      // 以 480x540 單卡尺寸為 1.0 基準比例，限制在 0.62 ~ 1.65 倍之間
+      var scale = Math.min(w / 480, h / 540);
+      scale = Math.max(0.62, Math.min(1.65, scale));
+
+      var titleFont = Math.round(22 * scale);
+      var kpiFont = Math.round(17 * scale);
+      var kpiLineHeight = Math.round(21 * scale);
+      var valLineHeight = Math.round(24 * scale);
+      var legendFont = Math.round(16 * scale);
+      var tooltipFont = Math.round(16 * scale);
+      var nameGap = Math.max(6, Math.round(9 * scale));
+
+      // 預留左右與上下標籤空間，精準換算可用像素半徑，杜絕文字被卡片邊緣裁切
+      var sideAllowance = Math.max(76, Math.round(kpiFont * 6.4));
+      var topBottomAllowance = Math.max(88, Math.round(titleFont + legendFont + kpiLineHeight * 3.3 + 26));
+
+      var maxRx = (w / 2) - sideAllowance;
+      var maxRy = (h - topBottomAllowance) / 2;
+      var baseRadius = Math.max(46, Math.min(maxRx, maxRy));
+
+      // 3 軸三角形視覺高度較扁，適度放大半徑並微調圓心，使視覺重心與右側五邊形對齊
+      var radius = baseRadius;
+      var centerY = '51%';
+      if (axisCount === 3) {
+        var triMaxRx = (w / 2) - Math.round(sideAllowance * 0.88);
+        var triMaxRy = (h - topBottomAllowance) * 0.57;
+        radius = Math.max(52, Math.min(triMaxRx, triMaxRy, Math.round(baseRadius * 1.15)));
+        centerY = '56%';
+      }
+
+      return {
+        w: w,
+        h: h,
+        scale: scale,
+        titleFont: titleFont,
+        kpiFont: kpiFont,
+        kpiLineHeight: kpiLineHeight,
+        valLineHeight: valLineHeight,
+        legendFont: legendFont,
+        tooltipFont: tooltipFont,
+        nameGap: nameGap,
+        radius: Math.round(radius),
+        center: ['50%', centerY]
+      };
     }
 
     function updateAllRadars(sumdata) {
@@ -427,7 +478,7 @@
         }
       }
 
-      // 渲染單行膠囊狀態列（不換行、不擠壓下方圖表）
+      // 渲染膠囊狀態列
       var siteNames = Object.keys(siteNamesSet);
       var lnbtsNames = Object.keys(lnbtsSet);
       var nrbtsNames = Object.keys(nrbtsSet);
@@ -439,13 +490,13 @@
         '<span style="color:#cbd5e1;">|</span>' +
         buildDevicePillsHtml('5G 設備', nrbtsNames);
 
-      // 中英文雙語 KPI 對照設定（zh: 中文 KPI, en: 括弧內英文 KPI）
+      // 中英文雙語 KPI 對照設定（精簡單行字數，防止窄卡片左右邊框裁切）
       var l1 = {
         title: 'Layer 1 4G Anchor Health',
         indicators: [
           { zh: '4G 連線人數', en: 'RRC conn\nUE cells', match: ['rrcconn'] },
-          { zh: '5G ENDC\n(雙連線)的人數', en: 'Avg UEs\nEN-DC', match: ['avguesen'] },
-          { zh: '支援CA(高速連線)\n的人數', en: 'Avg CA capab\nUEs DL', match: ['avgcacap'] }
+          { zh: '5G ENDC\n雙連線人數', en: 'Avg UEs\nEN-DC', match: ['avguesen'] },
+          { zh: '支援 CA\n高速連線人數', en: 'Avg CA capab\nUEs DL', match: ['avgcacap'] }
         ]
       };
 
@@ -454,7 +505,7 @@
         indicators: [
           { zh: '5G 多天線傳輸\n使用次數', en: 'PDSCH_4TX\nRI_02', match: ['pdsch4t'] },
           { zh: '5G 服務\n可及性', en: 'UE_PSCELL\nACT_SCELL', match: ['uepscell'] },
-          { zh: '實際可使用5G\n的用戶數', en: 'NSA Avg\nnr user', match: ['nsaavgnr'] },
+          { zh: '實際可使用\n5G 用戶數', en: 'NSA Avg\nnr user', match: ['nsaavgnr'] },
           { zh: '5G 無線資源\n使用率', en: 'PRB util\nPDSCH', match: ['prbutil'] },
           { zh: '5G 傳輸\n速率', en: 'MAC cell\nthp PDSCH', match: ['maccellthp'] }
         ]
@@ -466,7 +517,7 @@
           { zh: '(4G + 5G)\n連線人數', en: 'ENB_LOAD\nACT_UE_AVG', match: ['enbload'] },
           { zh: '5G 下行流量\n達成率', en: '5G DL Traffic\nAchievement', match: ['5gdltraff', 'trafficac'] },
           { zh: '5G 流量\n占比', en: '5G TOR', match: ['tor', '5gtor', 'trafficoffloa'] },
-          { zh: '實際使用5G\n傳輸的人數', en: 'NSA Avg\nnr user', match: ['nsaavgnr'] },
+          { zh: '實際使用 5G\n傳輸人數', en: 'NSA Avg\nnr user', match: ['nsaavgnr'] },
           { zh: '5G 雙連線\n用戶數', en: 'Avg UEs\nEN-DC', match: ['avguesen'] }
         ]
       };
@@ -476,9 +527,9 @@
       var colorsL2 = ['#7c3aed', '#4f46e5', '#0891b2', '#6d28d9', '#4338ca']; // 靛紫藍綠 (5G)
       var colorsL3 = ['#ea580c', '#16a34a', '#d97706', '#059669', '#b45309']; // 活力琥珀橘綠 (跨層組合)
 
-      renderRadar(chartL1, l1, devices_l1, thresholds, colorsL1);
-      renderRadar(chartL2, l2, devices_l2, thresholds, colorsL2);
-      renderRadar(chartL3, l3, devices_l3, thresholds, colorsL3);
+      renderRadar(chartL1, document.getElementById('chart-l1'), l1, devices_l1, thresholds, colorsL1);
+      renderRadar(chartL2, document.getElementById('chart-l2'), l2, devices_l2, thresholds, colorsL2);
+      renderRadar(chartL3, document.getElementById('chart-l3'), l3, devices_l3, thresholds, colorsL3);
     }
 
     function findMetric(mapObj, matchKeywords) {
@@ -493,11 +544,13 @@
       return { num: 0, text: '-' };
     }
 
-    function renderRadar(chart, cfg, devices, thresholds, customColors) {
+    function renderRadar(chart, cardEl, cfg, devices, thresholds, customColors) {
+      var layout = getResponsiveLayout(cardEl, cfg.indicators.length);
       var devColors = customColors || ['#0284c7', '#16a34a', '#ea580c', '#7c3aed', '#0d9488'];
       var seriesData = [];
       var deviceLegendNames = [];
       var rawDisplayMap = {};
+      var cappedVertices = []; // 僅記錄真正超過 200% 的頂點，徹底消除圓心幽靈圓環
       var deviceKeys = Object.keys(devices);
       var isSingleDevice = deviceKeys.length === 1;
 
@@ -514,8 +567,6 @@
       var devIdx = 0;
       for (var dev in devices) {
         var scores = [];
-        var cappedScores = [];
-        var hasCapped = false;
         rawDisplayMap[dev] = [];
         deviceLegendNames.push(dev);
         var currentColor = devColors[devIdx % devColors.length];
@@ -529,12 +580,12 @@
             rawRatio = actMetric.num / thrMetric.num;
           }
 
-          var isCapped = rawRatio > 2.0;
-          if (isCapped) {
-            hasCapped = true;
-            cappedScores.push(1.0);
-          } else {
-            cappedScores.push('-');
+          if (rawRatio > 2.0) {
+            cappedVertices.push({
+              seriesName: dev,
+              ind: ind,
+              color: currentColor
+            });
           }
 
           rawDisplayMap[dev].push({
@@ -547,18 +598,17 @@
           scores.push(calcPiecewiseScore(rawRatio));
         }
 
-        // 主多邊形折線（預設透明底色，Hover 時渲染底色）
         seriesData.push({
           name: dev,
           value: scores,
           symbol: 'circle',
-          symbolSize: 6,
+          symbolSize: Math.max(5, Math.round(6 * layout.scale)),
           itemStyle: { color: currentColor },
-          lineStyle: { color: currentColor, width: 2.5 },
+          lineStyle: { color: currentColor, width: Math.max(2, 2.5 * layout.scale) },
           areaStyle: { color: currentColor, opacity: 0 },
           emphasis: {
             focus: 'series',
-            lineStyle: { width: 4 },
+            lineStyle: { width: Math.max(3, 4 * layout.scale) },
             areaStyle: { color: currentColor, opacity: 0.22 }
           },
           blur: {
@@ -567,31 +617,6 @@
             itemStyle: { opacity: 0.15 }
           }
         });
-
-        // 破表點（> 200%）精準頂點空心雙環標記
-        if (hasCapped) {
-          seriesData.push({
-            name: dev,
-            value: cappedScores,
-            symbol: 'circle',
-            symbolSize: 11,
-            silent: true,
-            itemStyle: {
-              color: '#ffffff',
-              borderColor: currentColor,
-              borderWidth: 3
-            },
-            lineStyle: { width: 0, opacity: 0 },
-            areaStyle: { opacity: 0 },
-            emphasis: {
-              focus: 'series',
-              itemStyle: { borderWidth: 3.5 }
-            },
-            blur: {
-              itemStyle: { opacity: 0.15 }
-            }
-          });
-        }
 
         devIdx++;
       }
@@ -626,15 +651,12 @@
         indicatorConfigs.push({ name: indLabel, max: 1.0 });
       }
 
-      // Layer 1 (3 軸三角形) 圓心略往下移，與 Layer 2/3 (5 軸五邊形) 視覺重心對齊
-      var radarCenter = (cfg.indicators.length === 3) ? ['50%', '54%'] : ['50%', '51%'];
-
       var option = {
         title: {
           text: cfg.title,
           left: 'center',
-          top: 8,
-          textStyle: { fontSize: 26, fontWeight: 'bold', color: '#0f172a' }
+          top: Math.round(6 * layout.scale),
+          textStyle: { fontSize: layout.titleFont, fontWeight: 'bold', color: '#0f172a' }
         },
         tooltip: {
           trigger: 'item',
@@ -642,15 +664,15 @@
           backgroundColor: 'rgba(255, 255, 255, 0.98)',
           borderColor: '#cbd5e1',
           borderWidth: 1,
-          padding: [12, 16],
+          padding: [Math.round(8 * layout.scale), Math.round(12 * layout.scale)],
           extraCssText: 'box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12); border-radius: 6px;',
-          textStyle: { color: '#1e293b', fontSize: 22 },
+          textStyle: { color: '#1e293b', fontSize: layout.tooltipFont },
           formatter: function(params) {
             var targetName = params.name;
             var isThr = (targetName.indexOf('標準門檻') >= 0);
             var devData = rawDisplayMap[targetName] || [];
 
-            var res = '<div style="font-weight:bold;margin-bottom:6px;border-bottom:1px solid #e2e8f0;padding-bottom:4px;font-size:24px;">' + targetName + '</div>';
+            var res = '<div style="font-weight:bold;margin-bottom:4px;border-bottom:1px solid #e2e8f0;padding-bottom:3px;font-size:' + (layout.tooltipFont + 2) + 'px;">' + targetName + '</div>';
 
             var clockwiseOrder = [0];
             for (var k = cfg.indicators.length - 1; k >= 1; k--) {
@@ -666,42 +688,42 @@
               if (isThr) {
                 res += cleanName + ' (門檻): <b>' + item.thr + '</b><br/>';
               } else {
-                res += cleanName + ': <b>' + item.act + '</b> <span style="color:#64748b;font-size:20px;">(門檻: ' + item.thr + '，' + item.ratio + ')</span><br/>';
+                res += cleanName + ': <b>' + item.act + '</b> <span style="color:#64748b;font-size:' + Math.max(11, layout.tooltipFont - 2) + 'px;">(門檻: ' + item.thr + '，' + item.ratio + ')</span><br/>';
               }
             }
             return res;
           }
         },
         legend: {
-          bottom: 6,
+          bottom: Math.round(4 * layout.scale),
           type: 'plain',
           data: deviceLegendNames,
-          itemWidth: 24,
-          itemHeight: 14,
-          itemGap: 14,
-          textStyle: { fontSize: 21, color: '#334155' }
+          itemWidth: Math.round(18 * layout.scale),
+          itemHeight: Math.round(10 * layout.scale),
+          itemGap: Math.round(10 * layout.scale),
+          textStyle: { fontSize: layout.legendFont, color: '#334155' }
         },
         radar: {
           indicator: indicatorConfigs,
           shape: 'polygon',
-          center: radarCenter,
-          radius: '45%', // 配合放大後的外圈指標文字，預留左右安全邊距防裁切
-          nameGap: 10,
+          center: layout.center,
+          radius: layout.radius, // 依容器實際寬高計算的像素半徑，防止任何解析度裁切
+          nameGap: layout.nameGap,
           splitNumber: 4,
-          axisLabel: { show: false }, // 全面隱藏軸線刻度數字
+          axisLabel: { show: false },
           axisName: {
             color: '#334155',
-            fontSize: 21,
+            fontSize: layout.kpiFont,
             fontWeight: 500,
-            lineHeight: 26,
+            lineHeight: layout.kpiLineHeight,
             overflow: 'none',
             rich: {
               val: {
                 color: singleDevColor,
-                fontSize: 21,
+                fontSize: layout.kpiFont,
                 fontWeight: 'bold',
-                lineHeight: 30,
-                padding: [2, 0, 0, 0]
+                lineHeight: layout.valLineHeight,
+                padding: [1, 0, 0, 0]
               }
             }
           },
@@ -709,6 +731,7 @@
           axisLine: { lineStyle: { color: '#e2e8f0' } },
           splitArea: { show: true, areaStyle: { color: ['#ffffff', '#f8fafc'] } }
         },
+        graphic: [],
         series: [{
           type: 'radar',
           emphasis: { focus: 'series' },
@@ -717,13 +740,82 @@
       };
 
       chart.setOption(option, true);
+
+      // 精準繪製破表頂點（> 200%）的空心雙環，完全避免在圓心產生幽靈圓圈
+      function buildCappedGraphics(activeSeriesName) {
+        if (cappedVertices.length === 0) return [];
+        var radarModel = chart.getModel().getComponent('radar');
+        var coordSys = radarModel && radarModel.coordinateSystem;
+        var cx = layout.w * 0.5;
+        var cy = layout.h * (parseFloat(layout.center[1]) / 100);
+        var axisTotal = cfg.indicators.length;
+        var ringRadius = Math.max(4, Math.round(5.5 * layout.scale));
+        var ringStroke = Math.max(2, Math.round(2.5 * layout.scale));
+
+        return cappedVertices.map(function(v, idx) {
+          var pt = null;
+          if (coordSys && typeof coordSys.dataToPoint === 'function') {
+            pt = coordSys.dataToPoint(1.0, v.ind);
+          }
+          if (!pt || isNaN(pt[0]) || isNaN(pt[1])) {
+            var angle = Math.PI / 2 + (2 * Math.PI * v.ind) / axisTotal;
+            pt = [
+              cx + layout.radius * Math.cos(angle),
+              cy - layout.radius * Math.sin(angle)
+            ];
+          }
+          var isDimmed = activeSeriesName && activeSeriesName !== v.seriesName;
+          return {
+            id: 'cap-ring-' + idx,
+            type: 'circle',
+            shape: { cx: pt[0], cy: pt[1], r: ringRadius },
+            style: {
+              fill: '#ffffff',
+              stroke: v.color,
+              lineWidth: ringStroke,
+              opacity: isDimmed ? 0.15 : 1
+            },
+            silent: true,
+            z: 10
+          };
+        });
+      }
+
+      chart.setOption({ graphic: buildCappedGraphics(null) });
+
+      // 同步處理滑鼠懸停聚焦時，非目標設備破表環的淡化效果
+      chart.off('highlight');
+      chart.off('downplay');
+      chart.on('highlight', function(params) {
+        var target = params.seriesName || (params.batch && params.batch[0] && params.batch[0].seriesName);
+        if (target && target.indexOf('標準門檻') < 0) {
+          chart.setOption({ graphic: buildCappedGraphics(target) });
+        }
+      });
+      chart.on('downplay', function() {
+        chart.setOption({ graphic: buildCappedGraphics(null) });
+      });
     }
 
-    window.onresize = function() {
-      chartL1.resize();
-      chartL2.resize();
-      chartL3.resize();
-    };
+    // 監聽視窗與 Tableau 容器尺寸變化，自動重新計算縮放比例與像素半徑
+    var resizeTimer = null;
+    function handleAutoScaleResize() {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function() {
+        chartL1.resize();
+        chartL2.resize();
+        chartL3.resize();
+        if (cachedSumdata) {
+          updateAllRadars(cachedSumdata);
+        }
+      }, 80);
+    }
+
+    window.addEventListener('resize', handleAutoScaleResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      var ro = new ResizeObserver(handleAutoScaleResize);
+      ro.observe(document.getElementById('radar-grid'));
+    }
   </script>
 </body>
 </html>
